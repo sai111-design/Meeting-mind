@@ -31,6 +31,34 @@
 | WS | /ws/meetings/{id} | Stream pipeline stage updates | Planned |
 | GET | /api/health | Liveness/readiness probe | Planned |
 
+## Database Query Functions (Implemented — Stage 1)
+
+| Function | File | Status |
+|----------|------|--------|
+| `create_meeting(title, audio_path)` | `db/queries.py` | Implemented |
+| `get_meeting(meeting_id)` | `db/queries.py` | Implemented |
+| `list_meetings()` | `db/queries.py` | Implemented |
+| `update_meeting_status(meeting_id, status)` | `db/queries.py` | Implemented |
+| `delete_meeting(meeting_id)` | `db/queries.py` | Implemented |
+| `insert_transcript(meeting_id, full_text)` | `db/queries.py` | Implemented |
+| `insert_segments(meeting_id, segments)` | `db/queries.py` | Implemented |
+| `get_transcript(meeting_id)` | `db/queries.py` | Implemented |
+| `get_segments(meeting_id)` | `db/queries.py` | Implemented |
+| `insert_summary(meeting_id, summary, topics)` | `db/queries.py` | Implemented |
+| `insert_decisions(meeting_id, decisions)` | `db/queries.py` | Implemented |
+| `insert_action_items(meeting_id, items)` | `db/queries.py` | Implemented |
+| `insert_questions(meeting_id, questions)` | `db/queries.py` | Implemented |
+| `get_meeting_insights(meeting_id)` | `db/queries.py` | Implemented |
+
+## Connection Management (Implemented — Stage 1)
+
+| Function | File | Purpose |
+|----------|------|---------|
+| `get_conn()` | `db/connection.py` | Context-manager yielding a pooled connection with dict_row |
+| `init_db()` | `db/connection.py` | Reads and executes schema.sql (idempotent) |
+| `check_connection()` | `db/connection.py` | Returns True/False for DB health check |
+| `close_pool()` | `db/connection.py` | Shuts down the connection pool |
+
 ## Database Schema (Planned)
 
 ```sql
