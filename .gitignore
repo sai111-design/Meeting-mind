@@ -1,0 +1,10 @@
+.env
+__pycache__/
+node_modules/
+uploads/
+.qdrant_storage/
+*.pyc
+dist/
+.venv/
+*.egg-info/
+.pytest_cache/
