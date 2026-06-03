@@ -226,12 +226,35 @@ def init_db() -> None:
             conn.executescript(sql)
             conn.commit()
         log.info("SQLite schema applied successfully")
+        _apply_post_migrations()
         return
 
     with get_conn() as conn:
         conn.execute(sql)
         conn.commit()
     log.info("PostgreSQL schema applied successfully")
+    _apply_post_migrations()
+
+
+def _apply_post_migrations() -> None:
+    """Idempotent ALTER-style migrations for columns added after the initial
+    schema landed. `CREATE TABLE IF NOT EXISTS` won't update an existing
+    table, so columns added later have to be patched in separately.
+
+    Each statement is tried in its own transaction and silently skipped if it
+    fails — typically because the column already exists on this database.
+    """
+    statements = [
+        # action_items.done — persists action-item checkbox state from the UI.
+        "ALTER TABLE action_items ADD COLUMN done BOOLEAN NOT NULL DEFAULT FALSE",
+    ]
+    for stmt in statements:
+        try:
+            with get_conn() as conn:
+                conn.execute(stmt)
+                conn.commit()
+        except Exception as exc:
+            log.debug("Skipping migration (likely already applied): %s — %s", stmt, exc)
 
 
 def check_connection() -> bool:

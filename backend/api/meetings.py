@@ -15,6 +15,7 @@ from backend.db.queries import (
     get_meeting,
     get_meeting_insights,
     list_meetings,
+    set_action_item_done,
     update_meeting_status,
 )
 from backend.workers.processor import process_meeting
@@ -60,6 +61,11 @@ class ActionItemResponse(BaseModel):
     owner: str | None
     due: str | None
     approx_ts: str | None
+    done: bool = False
+
+
+class ActionItemDoneUpdate(BaseModel):
+    done: bool
 
 
 class QuestionResponse(BaseModel):
@@ -142,6 +148,21 @@ def get_meeting_detail(meeting_id: int) -> MeetingDetailResponse:
     if not data:
         raise HTTPException(status_code=404, detail="Meeting not found")
     return MeetingDetailResponse(**data)
+
+
+@router.patch(
+    "/meetings/{meeting_id}/action-items/{action_id}",
+    response_model=ActionItemDoneUpdate,
+)
+def update_action_item(
+    meeting_id: int,
+    action_id: int,
+    payload: ActionItemDoneUpdate,
+) -> ActionItemDoneUpdate:
+    """Toggle the completion flag on an action item."""
+    if not set_action_item_done(meeting_id, action_id, payload.done):
+        raise HTTPException(status_code=404, detail="Action item not found")
+    return payload
 
 
 @router.delete("/meetings/{meeting_id}", status_code=204)

@@ -106,6 +106,7 @@ export function adaptMeetingDetail(api) {
     owner: a.owner,
     due: a.due,
     ts: a.approx_ts || null,
+    done: Boolean(a.done),
   }));
 
   const questions = (api.questions || []).map((q) => ({

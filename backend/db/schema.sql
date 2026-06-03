@@ -44,7 +44,8 @@ CREATE TABLE IF NOT EXISTS action_items (
     task          TEXT NOT NULL,
     owner         TEXT,
     due           TEXT,
-    approx_ts     TEXT
+    approx_ts     TEXT,
+    done          BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 CREATE TABLE IF NOT EXISTS questions (

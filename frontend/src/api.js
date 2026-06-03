@@ -80,3 +80,18 @@ export async function deleteMeeting(meetingId) {
 export async function fetchTranscript(meetingId) {
   return request(`/meetings/${meetingId}/transcript`);
 }
+
+/**
+ * Update the completion flag on an action item.
+ * @param {number} meetingId
+ * @param {number} actionId
+ * @param {boolean} done
+ * @returns {Promise<{done: boolean}>}
+ */
+export async function updateActionItemDone(meetingId, actionId, done) {
+  return request(`/meetings/${meetingId}/action-items/${actionId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ done }),
+  });
+}

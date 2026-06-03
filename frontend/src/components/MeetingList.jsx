@@ -25,7 +25,16 @@ function dotStyle(key) {
   return { background: map[key] };
 }
 
-function MeetingCard({ meeting, index, onOpen }) {
+function MeetingCard({ meeting, index, onOpen, onDelete }) {
+  const handleDelete = (e) => {
+    e.stopPropagation();
+    if (!onDelete) return;
+    const ok = window.confirm(
+      `Delete "${meeting.title}"? This removes the audio file and all extracted notes.`,
+    );
+    if (ok) onDelete(meeting.id);
+  };
+
   return (
     <article
       className={`meeting-card accent-${meeting.status}`}
@@ -46,6 +55,18 @@ function MeetingCard({ meeting, index, onOpen }) {
         </div>
       </div>
       <StatusBadge status={meeting.status} />
+      {onDelete ? (
+        <button
+          type="button"
+          className="card-delete"
+          onClick={handleDelete}
+          onKeyDown={(e) => e.stopPropagation()}
+          aria-label={`Delete ${meeting.title}`}
+          title="Delete meeting"
+        >
+          <Icons.Trash size={16} />
+        </button>
+      ) : null}
       <span className="card-chevron">
         <Icons.ChevronRight size={18} />
       </span>
@@ -53,7 +74,7 @@ function MeetingCard({ meeting, index, onOpen }) {
   );
 }
 
-export default function MeetingList({ meetings = [], loading = false }) {
+export default function MeetingList({ meetings = [], loading = false, onDelete }) {
   const navigate = useNavigate();
   const [filter, setFilter] = useState('all');
 
@@ -119,6 +140,7 @@ export default function MeetingList({ meetings = [], loading = false }) {
               meeting={m}
               index={i}
               onOpen={(id) => navigate(`/meetings/${id}`)}
+              onDelete={onDelete}
             />
           ))}
         </div>

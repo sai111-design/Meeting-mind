@@ -4,7 +4,7 @@
 
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Routes, Route, useLocation, Navigate, useNavigate } from 'react-router-dom';
-import { fetchMeetings } from './api';
+import { fetchMeetings, deleteMeeting } from './api';
 import { adaptMeetingSummary } from './lib/adapters';
 import Atmosphere from './components/Atmosphere';
 import AppHeader from './components/AppHeader';
@@ -29,15 +29,28 @@ function useMeetings() {
     }
   }, []);
 
+  const remove = useCallback(async (id) => {
+    /* Optimistic removal — restore the row on failure. */
+    const snapshot = meetings;
+    setMeetings((prev) => prev.filter((m) => m.id !== id));
+    try {
+      await deleteMeeting(id);
+    } catch (err) {
+      console.error('Failed to delete meeting:', err);
+      setMeetings(snapshot);
+      alert(`Couldn't delete meeting: ${err.message || err}`);
+    }
+  }, [meetings]);
+
   useEffect(() => { load(); }, [load]);
 
-  return { meetings, loading, refresh: load };
+  return { meetings, loading, refresh: load, remove };
 }
 
 export default function App() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { meetings, loading, refresh } = useMeetings();
+  const { meetings, loading, refresh, remove } = useMeetings();
 
   /* Re-fetch when navigating back to the list. */
   useEffect(() => {
@@ -67,7 +80,7 @@ export default function App() {
       <Routes>
         <Route
           path="/"
-          element={<MeetingList meetings={meetings} loading={loading} />}
+          element={<MeetingList meetings={meetings} loading={loading} onDelete={remove} />}
         />
         <Route
           path="/upload"

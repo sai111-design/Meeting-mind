@@ -166,6 +166,21 @@ def insert_action_items(meeting_id: int, items: list[dict]) -> None:
         conn.commit()
 
 
+def set_action_item_done(meeting_id: int, action_id: int, done: bool) -> bool:
+    """Update the `done` flag on an action item scoped to its meeting.
+
+    Returns True if a row was updated, False if the action item doesn't exist
+    or belongs to a different meeting.
+    """
+    with get_conn() as conn:
+        cur = conn.execute(
+            "UPDATE action_items SET done = %s WHERE id = %s AND meeting_id = %s",
+            (done, action_id, meeting_id),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+
+
 def insert_questions(meeting_id: int, questions: list[dict]) -> None:
     with get_conn() as conn:
         with conn.cursor() as cur:
@@ -205,9 +220,12 @@ def get_meeting_insights(meeting_id: int) -> dict:
         ).fetchall()
 
         action_rows = conn.execute(
-            "SELECT id, task, owner, due, approx_ts FROM action_items WHERE meeting_id = %s",
+            "SELECT id, task, owner, due, approx_ts, done FROM action_items WHERE meeting_id = %s",
             (meeting_id,),
         ).fetchall()
+        for row in action_rows:
+            # SQLite stores BOOLEAN as INTEGER 0/1; normalise to Python bool.
+            row["done"] = bool(row["done"])
 
         question_rows = conn.execute(
             "SELECT id, question, raised_by FROM questions WHERE meeting_id = %s",

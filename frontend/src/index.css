@@ -529,6 +529,37 @@ input, textarea, select {
   font-family: var(--font-mono);
   color: var(--color-text-tertiary);
 }
+.card-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin: 0 4px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    color var(--transition-fast),
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    opacity var(--transition-fast);
+}
+.meeting-card:hover .card-delete,
+.meeting-card:focus-within .card-delete {
+  opacity: 1;
+}
+.card-delete:hover,
+.card-delete:focus-visible {
+  color: var(--color-status-failed);
+  background: var(--color-surface-1);
+  border-color: var(--color-border);
+  opacity: 1;
+}
 .card-chevron {
   display: inline-flex;
   color: var(--color-text-tertiary);
@@ -1235,12 +1266,39 @@ input, textarea, select {
 }
 .action-item:last-child { border-bottom: none; padding-bottom: 0; }
 .action-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 16px;
   height: 16px;
+  padding: 0;
   border-radius: 50%;
   border: 1.5px solid var(--color-border);
+  background: transparent;
+  color: hsl(228, 30%, 8%);
   flex-shrink: 0;
   margin-top: 3px;
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    border-color var(--transition-fast),
+    color var(--transition-fast);
+}
+.action-check:hover:not(:disabled),
+.action-check:focus-visible:not(:disabled) {
+  border-color: var(--color-status-complete);
+}
+.action-check.checked {
+  background: var(--color-status-complete);
+  border-color: var(--color-status-complete);
+}
+.action-check:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.action-item.done .action-task {
+  color: var(--color-text-tertiary);
+  text-decoration: line-through;
 }
 .action-main { flex-grow: 1; min-width: 0; }
 .action-task {

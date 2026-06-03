@@ -5,7 +5,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { fetchMeeting } from '../api';
+import { fetchMeeting, updateActionItemDone } from '../api';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { adaptMeetingDetail } from '../lib/adapters';
 import { PIPELINE_STAGES } from '../lib/constants';
@@ -180,7 +180,7 @@ function DecisionsPanel({ meeting }) {
   );
 }
 
-function ActionsPanel({ meeting }) {
+function ActionsPanel({ meeting, onToggleAction }) {
   const list = meeting.results && meeting.results.actions;
   return (
     <Panel
@@ -190,21 +190,37 @@ function ActionsPanel({ meeting }) {
     >
       {list ? (
         <div className="action-list">
-          {list.map((a, i) => (
-            <div className="action-item" key={a.id ?? i}>
-              <span className="action-check" />
-              <div className="action-main">
-                <p className="action-task">{a.task}</p>
-                {a.ts ? <span className="action-ts">{a.ts}</span> : null}
+          {list.map((a, i) => {
+            const canToggle = a.id != null && onToggleAction;
+            return (
+              <div
+                className={'action-item' + (a.done ? ' done' : '')}
+                key={a.id ?? i}
+              >
+                <button
+                  type="button"
+                  className={'action-check' + (a.done ? ' checked' : '')}
+                  onClick={() => canToggle && onToggleAction(a.id, !a.done)}
+                  disabled={!canToggle}
+                  aria-pressed={Boolean(a.done)}
+                  aria-label={a.done ? `Mark "${a.task}" as not done` : `Mark "${a.task}" as done`}
+                  title={a.done ? 'Mark as not done' : 'Mark as done'}
+                >
+                  {a.done ? <Icons.Check size={12} /> : null}
+                </button>
+                <div className="action-main">
+                  <p className="action-task">{a.task}</p>
+                  {a.ts ? <span className="action-ts">{a.ts}</span> : null}
+                </div>
+                <div className="action-side">
+                  <span className={'action-owner' + (a.owner ? '' : ' unassigned')}>
+                    {a.owner || 'Unassigned'}
+                  </span>
+                  <span className="action-due">{a.due || '—'}</span>
+                </div>
               </div>
-              <div className="action-side">
-                <span className={'action-owner' + (a.owner ? '' : ' unassigned')}>
-                  {a.owner || 'Unassigned'}
-                </span>
-                <span className="action-due">{a.due || '—'}</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : meeting.status === 'processing' ? <SkeletonStack rows={3} /> : pendingNote(meeting.status)}
     </Panel>
@@ -291,6 +307,42 @@ export default function MeetingDetail() {
   }, [id]);
 
   useEffect(() => { loadMeeting(); }, [loadMeeting]);
+
+  const toggleAction = useCallback(
+    async (actionId, nextDone) => {
+      /* Optimistic flip — revert on failure. */
+      setMeeting((prev) => {
+        if (!prev || !prev.results || !prev.results.actions) return prev;
+        return {
+          ...prev,
+          results: {
+            ...prev.results,
+            actions: prev.results.actions.map((a) =>
+              a.id === actionId ? { ...a, done: nextDone } : a,
+            ),
+          },
+        };
+      });
+      try {
+        await updateActionItemDone(id, actionId, nextDone);
+      } catch (err) {
+        console.error('Failed to update action item:', err);
+        setMeeting((prev) => {
+          if (!prev || !prev.results || !prev.results.actions) return prev;
+          return {
+            ...prev,
+            results: {
+              ...prev.results,
+              actions: prev.results.actions.map((a) =>
+                a.id === actionId ? { ...a, done: !nextDone } : a,
+              ),
+            },
+          };
+        });
+      }
+    },
+    [id],
+  );
 
   const isProcessing = meeting && PROCESSING_BACKEND.has(meeting.rawStatus);
 
@@ -410,7 +462,7 @@ export default function MeetingDetail() {
             <SummaryPanel meeting={meeting} />
             <div className="results-row">
               <DecisionsPanel meeting={meeting} />
-              <ActionsPanel meeting={meeting} />
+              <ActionsPanel meeting={meeting} onToggleAction={toggleAction} />
             </div>
             <QuestionsPanel meeting={meeting} />
           </div>
