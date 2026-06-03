@@ -1,0 +1,38 @@
+# Keep image lean — exclude everything except what the runtime actually needs.
+
+# Generic ignore patterns
+.git
+.gitignore
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ruff_cache/
+node_modules/
+dist/
+build/
+.mypy_cache/
+
+# Local-only artifacts
+.env
+.env.*
+!.env.example
+uploads/
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Editor / OS junk
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Project ephemera the runtime image doesn't need
+Agent/
+claude-design-mockups/
+tests/
+*.md
+!README.md

@@ -1,0 +1,30 @@
+[tool.pytest.ini_options]
+minversion = "7.0"
+testpaths = ["tests/backend"]
+addopts = "-ra --strict-markers --import-mode=importlib"
+pythonpath = ["."]
+# Skip the manual integration scripts and the standalone acceptance check.
+python_files = ["test_*.py"]
+norecursedirs = ["frontend", "node_modules", ".venv", "uploads", "Agent", "claude-design-mockups"]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    "ignore::PendingDeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+extend-exclude = ["frontend", ".venv", "uploads", "claude-design-mockups", "Agent"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+    "E501",  # line length handled by formatter
+    "B008",  # FastAPI Depends() needs default-arg calls
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B011"]
+# test_acceptance.py is a top-to-bottom assertion script — interleaved imports
+# are part of its structure (each section validates a module after importing).
+"tests/backend/test_acceptance.py" = ["E402"]

@@ -1,0 +1,375 @@
+/**
+ * MeetingUpload — dropzone + live recorder + upload queue.
+ * Wires the mockup UI to the real /api/meetings upload endpoint and
+ * MediaRecorder-based microphone capture.
+ */
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { uploadMeeting } from '../api';
+import Icons from '../lib/icons';
+
+const ACCEPTED_EXTS = new Set(['wav', 'mp3', 'm4a', 'webm', 'ogg', 'flac']);
+const BAR_COUNT = 40;
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes)) return '—';
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
+}
+
+function formatSeconds(t) {
+  const m = String(Math.floor(t / 60)).padStart(2, '0');
+  const s = String(t % 60).padStart(2, '0');
+  return `${m}:${s}`;
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Waveform — idle bars or live FFT-driven bars.
+   ───────────────────────────────────────────────────────────── */
+function Waveform({ active, bars }) {
+  const display = active && bars && bars.length > 0
+    ? bars
+    : new Array(BAR_COUNT).fill(4);
+  return (
+    <div className={'waveform' + (active ? '' : ' idle')}>
+      {display.map((h, i) => (
+        <span className="bar" key={i} style={{ height: `${h}px` }} />
+      ))}
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Recorder — wraps MediaRecorder + AudioContext analyser.
+   ───────────────────────────────────────────────────────────── */
+function Recorder({ onCapture }) {
+  const [state, setState] = useState('idle'); // idle | recording | paused
+  const [secs, setSecs] = useState(0);
+  const [bars, setBars] = useState([]);
+
+  const mediaRecorderRef = useRef(null);
+  const recordedChunksRef = useRef([]);
+  const streamRef = useRef(null);
+  const audioCtxRef = useRef(null);
+  const analyserRef = useRef(null);
+  const animFrameRef = useRef(null);
+  const timerRef = useRef(null);
+
+  const stopTimer = useCallback(() => {
+    clearInterval(timerRef.current);
+    timerRef.current = null;
+  }, []);
+
+  const stopVisualizer = useCallback(() => {
+    cancelAnimationFrame(animFrameRef.current);
+    animFrameRef.current = null;
+  }, []);
+
+  const drawWaveform = useCallback(() => {
+    if (!analyserRef.current) return;
+    const data = new Uint8Array(analyserRef.current.frequencyBinCount);
+    analyserRef.current.getByteFrequencyData(data);
+    const next = Array.from({ length: BAR_COUNT }, (_, i) => {
+      const v = data[Math.floor((i * data.length) / BAR_COUNT)] / 255;
+      return Math.max(3, v * 32 + 2);
+    });
+    setBars(next);
+    animFrameRef.current = requestAnimationFrame(drawWaveform);
+  }, []);
+
+  const cleanup = useCallback(() => {
+    stopTimer();
+    stopVisualizer();
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close().catch(() => {});
+      audioCtxRef.current = null;
+    }
+    analyserRef.current = null;
+    mediaRecorderRef.current = null;
+    recordedChunksRef.current = [];
+    setBars([]);
+  }, [stopTimer, stopVisualizer]);
+
+  const start = useCallback(async () => {
+    if (state !== 'idle') return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      audioCtxRef.current = audioCtx;
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 128;
+      audioCtx.createMediaStreamSource(stream).connect(analyser);
+      analyserRef.current = analyser;
+
+      recordedChunksRef.current = [];
+      const mr = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+      mr.ondataavailable = (e) => {
+        if (e.data.size > 0) recordedChunksRef.current.push(e.data);
+      };
+      mr.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, { type: 'audio/webm' });
+        const fileName = `live-recording-${Date.now()}.webm`;
+        const file = new File([blob], fileName, { type: 'audio/webm' });
+        cleanup();
+        onCapture(file);
+      };
+      mr.start(100);
+      mediaRecorderRef.current = mr;
+      setState('recording');
+      setSecs(0);
+      timerRef.current = setInterval(() => setSecs((s) => s + 1), 1000);
+      drawWaveform();
+    } catch (err) {
+      console.error('Microphone permission denied:', err);
+      cleanup();
+      setState('idle');
+    }
+  }, [state, cleanup, drawWaveform, onCapture]);
+
+  const togglePause = useCallback(() => {
+    const mr = mediaRecorderRef.current;
+    if (!mr) return;
+    if (state === 'recording') {
+      mr.pause();
+      stopTimer();
+      stopVisualizer();
+      setState('paused');
+    } else if (state === 'paused') {
+      mr.resume();
+      timerRef.current = setInterval(() => setSecs((s) => s + 1), 1000);
+      drawWaveform();
+      setState('recording');
+    }
+  }, [state, drawWaveform, stopTimer, stopVisualizer]);
+
+  const stop = useCallback(() => {
+    if (state === 'idle') return;
+    stopTimer();
+    stopVisualizer();
+    try {
+      mediaRecorderRef.current?.stop();
+    } catch {
+      /* already stopped */
+    }
+    setState('idle');
+  }, [state, stopTimer, stopVisualizer]);
+
+  useEffect(() => () => cleanup(), [cleanup]);
+
+  const active = state === 'recording';
+  const label =
+    state === 'idle' ? 'Start recording' :
+    state === 'recording' ? 'Recording…' : 'Paused';
+
+  return (
+    <div className="recorder">
+      <p className="recorder-label">{label}</p>
+      <button
+        type="button"
+        className={'rec-btn' + (active ? ' recording' : '')}
+        onClick={start}
+        disabled={state !== 'idle'}
+        aria-label="Start recording"
+      >
+        <Icons.Mic size={22} />
+      </button>
+      <Waveform active={active} bars={bars} />
+      <div className={'rec-timer' + (state === 'idle' ? ' idle' : '')}>
+        {formatSeconds(secs)}
+      </div>
+      <div className="rec-controls">
+        <button
+          type="button"
+          className="rec-ctrl"
+          onClick={togglePause}
+          disabled={state === 'idle'}
+          aria-label="Pause"
+        >
+          {state === 'paused' ? <Icons.Mic size={16} /> : <Icons.Pause size={16} />}
+        </button>
+        <button
+          type="button"
+          className="rec-ctrl"
+          onClick={stop}
+          disabled={state === 'idle'}
+          aria-label="Stop"
+        >
+          <Icons.Stop size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Dropzone — drag-and-drop or click to browse.
+   ───────────────────────────────────────────────────────────── */
+function Dropzone({ onFiles }) {
+  const [dragover, setDragover] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const inputRef = useRef(null);
+
+  const handle = useCallback((files) => {
+    const valid = Array.from(files || []).filter((f) =>
+      ACCEPTED_EXTS.has((f.name.split('.').pop() || '').toLowerCase()),
+    );
+    if (!valid.length) return;
+    setAccepted(true);
+    setTimeout(() => setAccepted(false), 320);
+    onFiles(valid);
+  }, [onFiles]);
+
+  return (
+    <div
+      className={
+        'dropzone' +
+        (dragover ? ' dragover' : '') +
+        (accepted ? ' accepted' : '')
+      }
+      role="button"
+      tabIndex={0}
+      onDragOver={(e) => { e.preventDefault(); setDragover(true); }}
+      onDragLeave={() => setDragover(false)}
+      onDrop={(e) => { e.preventDefault(); setDragover(false); handle(e.dataTransfer.files); }}
+      onClick={() => inputRef.current && inputRef.current.click()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click();
+      }}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg,.flac"
+        multiple
+        hidden
+        onChange={(e) => {
+          handle(e.target.files);
+          e.target.value = '';
+        }}
+      />
+      <span className="dropzone-icon"><Icons.UploadCloud size={28} /></span>
+      <p className="dropzone-title"><b>Drop audio file</b> or click to browse</p>
+      <p className="dropzone-hint">MP3 · WAV · M4A · WEBM — MAX 500MB</p>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Queue row.
+   ───────────────────────────────────────────────────────────── */
+function QueueRow({ row, index }) {
+  const pctLabel =
+    row.state === 'queued' ? 'Queued' :
+    row.state === 'done' ? 'Done' :
+    row.state === 'error' ? 'Error' :
+    `${row.progress}%`;
+  return (
+    <div className="queue-row" style={{ animationDelay: `${index * 50}ms` }}>
+      <span className="queue-icon"><Icons.FileAudio size={20} /></span>
+      <div className="queue-info">
+        <p className="queue-name">{row.name}</p>
+        <div className="queue-progress-track">
+          <div
+            className="queue-progress-fill"
+            style={{ width: `${row.progress}%` }}
+          />
+        </div>
+      </div>
+      <div className="queue-right">
+        <span className="queue-size">{row.size}</span>
+        <span className={`queue-pct ${row.state}`}>{pctLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+/* ─────────────────────────────────────────────────────────────
+   MeetingUpload main view.
+   ───────────────────────────────────────────────────────────── */
+export default function MeetingUpload({ onUploadComplete }) {
+  const [queue, setQueue] = useState([]);
+
+  const updateRow = useCallback((id, patch) => {
+    setQueue((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+  }, []);
+
+  const runUpload = useCallback(async (file, id) => {
+    /* Simulate visible progress while the request is in flight. */
+    const progressTimer = setInterval(() => {
+      setQueue((prev) =>
+        prev.map((r) =>
+          r.id === id && r.state === 'uploading' && r.progress < 92
+            ? { ...r, progress: r.progress + 6 }
+            : r,
+        ),
+      );
+    }, 220);
+
+    try {
+      const meeting = await uploadMeeting(file, file.name.replace(/\.[^.]+$/, ''));
+      clearInterval(progressTimer);
+      updateRow(id, { state: 'done', progress: 100 });
+      onUploadComplete?.(meeting);
+    } catch (err) {
+      clearInterval(progressTimer);
+      console.error('Upload failed:', err);
+      updateRow(id, { state: 'error', progress: 100 });
+    }
+  }, [onUploadComplete, updateRow]);
+
+  const enqueue = useCallback((files) => {
+    const rows = files.map((file) => ({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      name: file.name,
+      size: formatBytes(file.size),
+      progress: 6,
+      state: 'uploading',
+    }));
+    setQueue((prev) => [...rows, ...prev]);
+    rows.forEach((row, i) => runUpload(files[i], row.id));
+  }, [runUpload]);
+
+  const handleDroppedFiles = useCallback((files) => {
+    enqueue(files);
+  }, [enqueue]);
+
+  const handleRecordingCapture = useCallback((file) => {
+    enqueue([file]);
+  }, [enqueue]);
+
+  return (
+    <main className="page">
+      <div className="page-head">
+        <h1 className="page-title">Upload or Record</h1>
+        <p className="page-subtitle">
+          Audio is transcribed on-device. Only short text snippets ever reach the cloud model.
+        </p>
+      </div>
+
+      <div className="upload-grid">
+        <Dropzone onFiles={handleDroppedFiles} />
+        <Recorder onCapture={handleRecordingCapture} />
+      </div>
+
+      <h2 className="queue-section-title">Upload queue</h2>
+      {queue.length > 0 ? (
+        <div className="upload-queue">
+          {queue.map((r, i) => <QueueRow key={r.id} row={r} index={i} />)}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <div className="empty-icon"><Icons.Inbox size={30} /></div>
+          <p className="empty-sub">
+            No files queued. Drop a recording above or start a live capture.
+          </p>
+        </div>
+      )}
+    </main>
+  );
+}

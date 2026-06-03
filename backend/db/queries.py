@@ -1,10 +1,14 @@
-"""All SQL operations as named functions — parameterised with %s, never string interpolation."""
+"""All SQL operations as named functions — parameterised with %s, never string interpolation.
+
+The backend.db.connection layer rewrites %s → ? automatically when the
+SQLite fallback is active, so the SQL strings below stay identical for both
+backends. JSON-shaped values (e.g. topics) go through json_param/json_load
+helpers so they work the same way in JSONB (Postgres) and TEXT (SQLite).
+"""
 
 import logging
 
-from psycopg.types.json import Json
-
-from backend.db.connection import get_conn
+from backend.db.connection import get_conn, json_load, json_param
 
 log = logging.getLogger(__name__)
 
@@ -124,7 +128,7 @@ def insert_summary(meeting_id: int, summary: str, topics: list[str]) -> int:
             VALUES (%s, %s, %s)
             RETURNING id
             """,
-            (meeting_id, summary, Json(topics)),
+            (meeting_id, summary, json_param(topics)),
         ).fetchone()
         conn.commit()
         return row["id"]
@@ -192,6 +196,8 @@ def get_meeting_insights(meeting_id: int) -> dict:
             "SELECT id, summary, topics FROM summaries WHERE meeting_id = %s",
             (meeting_id,),
         ).fetchone()
+        if summary is not None:
+            summary = {**summary, "topics": json_load(summary["topics"])}
 
         decision_rows = conn.execute(
             "SELECT id, decision, context, approx_ts FROM decisions WHERE meeting_id = %s",

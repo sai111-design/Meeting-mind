@@ -9,7 +9,7 @@ log = logging.getLogger(__name__)
 
 def main() -> None:
     try:
-        from backend.db.connection import init_db, close_pool
+        from backend.db.connection import close_pool, init_db
         init_db()
         close_pool()
         log.info("Migration complete — all tables created successfully")
