@@ -542,7 +542,7 @@ input, textarea, select {
   border-radius: var(--radius-sm);
   color: var(--color-text-tertiary);
   cursor: pointer;
-  opacity: 0;
+  opacity: 0.55;
   transition:
     color var(--transition-fast),
     background var(--transition-fast),
