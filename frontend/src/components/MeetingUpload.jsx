@@ -87,6 +87,7 @@ function Recorder({ onCapture }) {
   const [secs, setSecs] = useState(0);
   const [bars, setBars] = useState([]);
   const [errorMsg, setErrorMsg] = useState(null);
+  const [showOpenInTab, setShowOpenInTab] = useState(false);
 
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
@@ -138,6 +139,7 @@ function Recorder({ onCapture }) {
   const start = useCallback(async () => {
     if (state !== 'idle') return;
     setErrorMsg(null);
+    setShowOpenInTab(false);
 
     /* Pre-flight checks that often fail silently otherwise. */
     if (!navigator?.mediaDevices?.getUserMedia) {
@@ -161,11 +163,13 @@ function Recorder({ onCapture }) {
       console.error('getUserMedia failed:', err);
       let msg = explainRecorderError(err);
       /* When embedded inside huggingface.co's iframe, the parent must allow
-         "microphone" in the iframe's allow attribute. Hint the user to open
-         the Space in its own tab. */
-      const inIframe = window.self !== window.top;
+         "microphone" in the iframe's allow attribute — and the HF embed
+         doesn't set that. Show an explicit "Open in new tab" button. */
+      let inIframe = false;
+      try { inIframe = window.self !== window.top; } catch { inIframe = true; }
       if (inIframe && err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
-        msg += ' If this page is embedded, open it in a new tab to grant mic access.';
+        msg = 'This page is embedded in an iframe that blocks microphone access. Open the app in its own tab to record.';
+        setShowOpenInTab(true);
       }
       setErrorMsg(msg);
       return;
@@ -284,9 +288,25 @@ function Recorder({ onCapture }) {
         </button>
       </div>
       {errorMsg ? (
-        <p className="rec-error" role="alert">
-          <Icons.Alert size={14} /> {errorMsg}
-        </p>
+        <div className="rec-error" role="alert">
+          <p className="rec-error-text">
+            <Icons.Alert size={14} /> {errorMsg}
+          </p>
+          {showOpenInTab ? (
+            <button
+              type="button"
+              className="rec-error-btn"
+              onClick={() => {
+                /* window.location.href inside an iframe is the iframe URL
+                   (the *.hf.space subdomain), so opening it in a new tab
+                   gives the user the un-embedded version. */
+                window.open(window.location.href, '_blank', 'noopener,noreferrer');
+              }}
+            >
+              Open in new tab
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
