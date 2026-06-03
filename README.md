@@ -235,9 +235,77 @@ Things I want to be straightforward about:
 
 ---
 
-## Screenshots
+## 🤖 How This Was Built — AI-Assisted Development Workflow
 
-> The current iteration of the UI ships an aurora-glow dashboard with a live waveform recorder, an animated 5-stage pipeline stepper, and per-category result panels (decisions, action items, questions, transcript). Screenshot GIFs will land here as the deployment goes live.
+MeetingMind was built end-to-end using a structured AI-assisted development workflow across three tools:
+
+### The Toolchain
+
+| Tool | Role |
+|------|------|
+| **Claude Chat** | PRD writing, architecture design, playbook generation |
+| **Stitch MCP** | Wireframe and UI design extraction from natural language prompts |
+| **Claude Design** | Converted Stitch wireframes into high-fidelity component designs |
+| **Claude Code (Cowork)** | Executed all 9 stages of implementation from the playbook prompts |
+
+### The Workflow
+
+1. **PRD → Playbook:** The project started as a Product Requirements Document written in Claude Chat. Claude then converted the PRD into a stage-by-stage Agent Prompt Playbook (`Agent_Prompt_Playbook_MeetingMind.md`) — 9 copy-paste-ready prompts for the coding agent.
+
+2. **Design Pipeline:** UI wireframes were generated using **Stitch MCP**, which produced structural wireframe specs from natural language descriptions of each view (MeetingList, MeetingUpload, MeetingDetail). These wireframes were then passed to **Claude Design** to generate high-fidelity component designs. The resulting designs were injected into Claude Code during Stage 7 (Frontend Implementation) to produce the final UI.
+
+3. **Stage-by-Stage Execution:** Each stage prompt was fed to Claude Code (running in Cowork mode). The agent read its own context files (`Agent/rules.md`, `context.md`, `implementations.md`, `progress.md`) at the start of every session and updated `progress.md` at the end, creating a self-documenting build history.
+
+4. **Fix Strategy:** When multi-file errors accumulated across stages, a "fix-all" mega-prompt strategy was used — one comprehensive prompt describing all known errors was sent to the agent rather than resolving issues one at a time. This preserved context and reduced round-trips.
+
+---
+
+## 📊 Build Stats — Context & Tokens
+
+This project was built across **8 implementation stages** over multiple Claude Code sessions. Below is a transparent record of the AI compute consumed to build this project from scratch.
+
+| Stage | Description | Approx. Context Used |
+|-------|-------------|----------------------|
+| PRD + Playbook | Architecture, PRD writing, playbook generation | ~40K tokens |
+| Stage 0–2 | Skeleton, DB schema, FastAPI backend | ~60K tokens |
+| Stage 3 | faster-whisper transcription engine | ~35K tokens |
+| Stage 4–5 | AgentScope 5-agent pipeline + reviewer | ~80K tokens |
+| Stage 6 | WebSocket streaming + event bus | ~30K tokens |
+| Stage 7 | React frontend + Stitch/Design injection | ~90K tokens |
+| Stage 8 | Tests (93), Docker, HF Spaces, CI, README | ~75K tokens |
+| Bug fixes & iterations | Fix-all prompts, multi-file error resolution | ~50K tokens |
+| **Total** | | **~460K tokens** |
+
+> **Why this matters:** Context window is the scarcest resource in AI-assisted development. Each stage prompt was designed to be self-contained so the agent never needed to re-read the full codebase — it read only its 4 `Agent/` context files (~8K tokens total) at the start of each session. This kept per-session context lean and reduced hallucination risk from stale information.
+
+Key context engineering decisions:
+- `Agent/progress.md` acted as the agent's working memory — updated at the end of every stage
+- `Agent/implementations.md` stored all technical decisions so the agent never had to re-derive them
+- Stitch MCP wireframes were injected as structured specs (not images) to stay within token limits
+- The fix-all strategy batched errors into single prompts instead of multi-turn debugging sessions
+
+---
+
+## 📸 Screenshots
+
+The current iteration of the UI ships an aurora-glow dashboard with a live waveform recorder, an animated 5-stage pipeline stepper, and per-category result panels (decisions, action items, questions, transcript).
+
+### Meetings dashboard
+*Filter-pill status counts, accent-bar cards, and inline delete affordance per row.*
+
+![Meetings list](docs/screenshots/meetings-list.png)
+
+### Meeting detail — completed brief
+*5-stage pipeline stepper, summary with topic chips, decisions, tickable action items, and open questions.*
+
+![Meeting detail](docs/screenshots/meeting-detail.png)
+
+### Upload & live recording
+*Drag-and-drop dropzone alongside a MediaRecorder-driven live capture with FFT waveform.*
+
+![Upload and record](docs/screenshots/upload-record.png)
+
+> Drop your own PNGs (or animated GIFs/MP4s) into `docs/screenshots/` using the filenames above to replace these placeholders.
 
 ---
 
