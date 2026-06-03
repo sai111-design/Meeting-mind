@@ -805,6 +805,23 @@ input, textarea, select {
 }
 .rec-ctrl:disabled { opacity: 0.4; cursor: not-allowed; }
 
+.rec-error {
+  margin-top: var(--space-4);
+  max-width: 32ch;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: hsl(8, 80%, 58%, 0.10);
+  border: 1px solid hsl(8, 80%, 58%, 0.35);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-status-failed);
+  text-align: left;
+}
+.rec-error svg { flex-shrink: 0; margin-top: 1px; }
+
 .queue-section-title {
   font-size: 14px;
   font-weight: 600;

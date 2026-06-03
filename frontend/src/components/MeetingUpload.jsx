@@ -42,10 +42,51 @@ function Waveform({ active, bars }) {
 /* ─────────────────────────────────────────────────────────────
    Recorder — wraps MediaRecorder + AudioContext analyser.
    ───────────────────────────────────────────────────────────── */
+
+/* Pick the first MIME type the browser's MediaRecorder actually supports.
+   Chrome/Firefox prefer webm/opus; Safari only supports mp4/aac. */
+const RECORDER_MIME_CANDIDATES = [
+  { mime: 'audio/webm;codecs=opus', ext: 'webm' },
+  { mime: 'audio/webm',             ext: 'webm' },
+  { mime: 'audio/mp4',              ext: 'mp4'  },
+  { mime: 'audio/ogg;codecs=opus',  ext: 'ogg'  },
+];
+
+function pickRecorderFormat() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  for (const candidate of RECORDER_MIME_CANDIDATES) {
+    try {
+      if (MediaRecorder.isTypeSupported(candidate.mime)) return candidate;
+    } catch {
+      /* isTypeSupported can throw on some older browsers */
+    }
+  }
+  return null;
+}
+
+function explainRecorderError(err) {
+  /* Translate the various DOMException names into a single human message. */
+  const name = err && err.name;
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return 'Microphone permission was blocked. Allow access in the browser address bar or site settings, then try again.';
+  }
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+    return 'No microphone was found on this device.';
+  }
+  if (name === 'NotReadableError') {
+    return 'Another app is using the microphone — close it and try again.';
+  }
+  if (name === 'NotSupportedError') {
+    return 'This browser does not support audio recording. Try Chrome, Firefox, or Safari.';
+  }
+  return err && err.message ? err.message : 'Could not start recording.';
+}
+
 function Recorder({ onCapture }) {
   const [state, setState] = useState('idle'); // idle | recording | paused
   const [secs, setSecs] = useState(0);
   const [bars, setBars] = useState([]);
+  const [errorMsg, setErrorMsg] = useState(null);
 
   const mediaRecorderRef = useRef(null);
   const recordedChunksRef = useRef([]);
@@ -96,10 +137,42 @@ function Recorder({ onCapture }) {
 
   const start = useCallback(async () => {
     if (state !== 'idle') return;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
+    setErrorMsg(null);
 
+    /* Pre-flight checks that often fail silently otherwise. */
+    if (!navigator?.mediaDevices?.getUserMedia) {
+      setErrorMsg(
+        window.isSecureContext
+          ? 'This browser does not expose getUserMedia. Try Chrome, Firefox, or Safari.'
+          : 'Recording requires HTTPS. Open the app over https:// or on localhost.',
+      );
+      return;
+    }
+    const format = pickRecorderFormat();
+    if (!format) {
+      setErrorMsg('This browser does not support audio recording. Try Chrome, Firefox, or Safari.');
+      return;
+    }
+
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      console.error('getUserMedia failed:', err);
+      let msg = explainRecorderError(err);
+      /* When embedded inside huggingface.co's iframe, the parent must allow
+         "microphone" in the iframe's allow attribute. Hint the user to open
+         the Space in its own tab. */
+      const inIframe = window.self !== window.top;
+      if (inIframe && err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) {
+        msg += ' If this page is embedded, open it in a new tab to grant mic access.';
+      }
+      setErrorMsg(msg);
+      return;
+    }
+    streamRef.current = stream;
+
+    try {
       const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       audioCtxRef.current = audioCtx;
       const analyser = audioCtx.createAnalyser();
@@ -108,16 +181,22 @@ function Recorder({ onCapture }) {
       analyserRef.current = analyser;
 
       recordedChunksRef.current = [];
-      const mr = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+      const mr = new MediaRecorder(stream, { mimeType: format.mime });
       mr.ondataavailable = (e) => {
         if (e.data.size > 0) recordedChunksRef.current.push(e.data);
       };
       mr.onstop = () => {
-        const blob = new Blob(recordedChunksRef.current, { type: 'audio/webm' });
-        const fileName = `live-recording-${Date.now()}.webm`;
-        const file = new File([blob], fileName, { type: 'audio/webm' });
+        const blob = new Blob(recordedChunksRef.current, { type: format.mime });
+        const fileName = `live-recording-${Date.now()}.${format.ext}`;
+        const file = new File([blob], fileName, { type: format.mime });
         cleanup();
         onCapture(file);
+      };
+      mr.onerror = (e) => {
+        console.error('MediaRecorder error:', e.error || e);
+        setErrorMsg(explainRecorderError(e.error || e));
+        cleanup();
+        setState('idle');
       };
       mr.start(100);
       mediaRecorderRef.current = mr;
@@ -126,7 +205,8 @@ function Recorder({ onCapture }) {
       timerRef.current = setInterval(() => setSecs((s) => s + 1), 1000);
       drawWaveform();
     } catch (err) {
-      console.error('Microphone permission denied:', err);
+      console.error('Failed to start MediaRecorder:', err);
+      setErrorMsg(explainRecorderError(err));
       cleanup();
       setState('idle');
     }
@@ -203,6 +283,11 @@ function Recorder({ onCapture }) {
           <Icons.Stop size={16} />
         </button>
       </div>
+      {errorMsg ? (
+        <p className="rec-error" role="alert">
+          <Icons.Alert size={14} /> {errorMsg}
+        </p>
+      ) : null}
     </div>
   );
 }
