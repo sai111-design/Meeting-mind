@@ -48,8 +48,12 @@ RUN pip install --prefix=/install --only-binary=:all: -r requirements.txt
 
 # Warm the Whisper model so the first request isn't slowed by an HF Hub
 # download. The model lives in the standard HF cache and is copied forward.
+# `pip install --prefix=/install` only deposits packages under
+# /install/lib/python3.11/site-packages — it does NOT copy the Python
+# interpreter to /install/bin. Run the system python and point PYTHONPATH at
+# the prefix so it can import faster_whisper.
 ENV HF_HOME=/root/.cache/huggingface
-RUN /install/bin/python -c \
+RUN PYTHONPATH=/install/lib/python3.11/site-packages python -c \
     "from faster_whisper import WhisperModel; WhisperModel('base', device='cpu', compute_type='int8')"
 
 
