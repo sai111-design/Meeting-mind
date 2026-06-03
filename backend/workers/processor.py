@@ -14,6 +14,7 @@ from backend.db.queries import (
     insert_segments,
     insert_summary,
     insert_transcript,
+    mark_meeting_failed,
     update_meeting_status,
 )
 from backend.transcription.whisper_engine import TranscriptionError, transcribe_audio
@@ -38,21 +39,24 @@ def process_meeting(meeting_id: int) -> None:
         _run_transcription(meeting_id, meeting["audio_path"])
     except TranscriptionError as exc:
         log.exception("Transcription failed for meeting %d", meeting_id)
-        update_meeting_status(meeting_id, "failed")
-        broadcast(meeting_id, {"stage": "transcribing", "status": "error", "detail": str(exc)})
+        reason = f"Transcription: {exc}"
+        mark_meeting_failed(meeting_id, reason)
+        broadcast(meeting_id, {"stage": "transcribing", "status": "error", "detail": reason})
         return
     except Exception as exc:
         log.exception("Transcription failed for meeting %d", meeting_id)
-        update_meeting_status(meeting_id, "failed")
-        broadcast(meeting_id, {"stage": "transcribing", "status": "error", "detail": str(exc)})
+        reason = f"Transcription: {type(exc).__name__}: {exc}"
+        mark_meeting_failed(meeting_id, reason)
+        broadcast(meeting_id, {"stage": "transcribing", "status": "error", "detail": reason})
         return
 
     try:
         _run_extraction_and_persist(meeting_id)
     except Exception as exc:
         log.exception("Extraction/review failed for meeting %d", meeting_id)
-        update_meeting_status(meeting_id, "failed")
-        broadcast(meeting_id, {"stage": "extracting", "status": "error", "detail": str(exc)})
+        reason = f"Extraction: {type(exc).__name__}: {exc}"
+        mark_meeting_failed(meeting_id, reason)
+        broadcast(meeting_id, {"stage": "extracting", "status": "error", "detail": reason})
 
 
 def _run_transcription(meeting_id: int, audio_path: str) -> None:
@@ -80,8 +84,9 @@ def _run_extraction_and_persist(meeting_id: int) -> None:
     transcript_row = get_transcript(meeting_id)
     if transcript_row is None:
         log.error("No transcript found for meeting %d — skipping extraction", meeting_id)
-        update_meeting_status(meeting_id, "failed")
-        broadcast(meeting_id, {"stage": "extracting", "status": "error", "detail": "No transcript found"})
+        reason = "No transcript was produced — transcription returned empty"
+        mark_meeting_failed(meeting_id, reason)
+        broadcast(meeting_id, {"stage": "extracting", "status": "error", "detail": reason})
         return
 
     transcript_text = transcript_row["full_text"]

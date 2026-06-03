@@ -34,6 +34,7 @@ class MeetingResponse(BaseModel):
     title: str
     audio_path: str
     status: str
+    fail_reason: str | None = None
     created_at: datetime
 
 
@@ -92,6 +93,7 @@ class MeetingDetailResponse(BaseModel):
     title: str
     audio_path: str
     status: str
+    fail_reason: str | None = None
     created_at: datetime
     transcript: TranscriptBrief | None
     segments: list[SegmentBrief]

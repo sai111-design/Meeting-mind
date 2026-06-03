@@ -149,7 +149,8 @@ export function adaptMeetingDetail(api) {
     failedStage: api.status === 'failed' ? (STAGE_INDEX_BY_STATUS[api.status] ?? 0) : null,
     failReason:
       api.status === 'failed'
-        ? 'The pipeline stopped before completing all stages. Partial results below were retained.'
+        ? (api.fail_reason
+            || 'The pipeline stopped before completing all stages. Partial results below were retained.')
         : null,
     eta: uiStatus === 'processing' ? 'Working…' : null,
     completedIn: uiStatus === 'complete' ? null : null,

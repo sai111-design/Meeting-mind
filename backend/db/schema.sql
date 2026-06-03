@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS meetings (
     title         TEXT NOT NULL DEFAULT 'Untitled Meeting',
     audio_path    TEXT NOT NULL,
     status        TEXT NOT NULL DEFAULT 'queued',
+    fail_reason   TEXT,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

@@ -34,7 +34,7 @@ def create_meeting(title: str, audio_path: str) -> dict:
 def get_meeting(meeting_id: int) -> dict | None:
     with get_conn() as conn:
         return conn.execute(
-            "SELECT id, title, audio_path, status, created_at FROM meetings WHERE id = %s",
+            "SELECT id, title, audio_path, status, fail_reason, created_at FROM meetings WHERE id = %s",
             (meeting_id,),
         ).fetchone()
 
@@ -42,15 +42,37 @@ def get_meeting(meeting_id: int) -> dict | None:
 def list_meetings() -> list[dict]:
     with get_conn() as conn:
         return conn.execute(
-            "SELECT id, title, audio_path, status, created_at FROM meetings ORDER BY created_at DESC"
+            "SELECT id, title, audio_path, status, fail_reason, created_at FROM meetings ORDER BY created_at DESC"
         ).fetchall()
 
 
 def update_meeting_status(meeting_id: int, status: str) -> None:
+    """Update a meeting's status. Clears any previous fail_reason on non-failed
+    transitions so a retry doesn't leave a stale error message behind."""
+    with get_conn() as conn:
+        if status == "failed":
+            conn.execute(
+                "UPDATE meetings SET status = %s WHERE id = %s",
+                (status, meeting_id),
+            )
+        else:
+            conn.execute(
+                "UPDATE meetings SET status = %s, fail_reason = NULL WHERE id = %s",
+                (status, meeting_id),
+            )
+        conn.commit()
+
+
+def mark_meeting_failed(meeting_id: int, reason: str) -> None:
+    """Set a meeting to 'failed' and record the exception text."""
+    # Keep the reason small — single-line message is plenty for the UI banner.
+    trimmed = (reason or "").strip().splitlines()[0] if reason else ""
+    if len(trimmed) > 500:
+        trimmed = trimmed[:497] + "..."
     with get_conn() as conn:
         conn.execute(
-            "UPDATE meetings SET status = %s WHERE id = %s",
-            (status, meeting_id),
+            "UPDATE meetings SET status = 'failed', fail_reason = %s WHERE id = %s",
+            (trimmed or None, meeting_id),
         )
         conn.commit()
 

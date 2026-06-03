@@ -247,6 +247,9 @@ def _apply_post_migrations() -> None:
     statements = [
         # action_items.done — persists action-item checkbox state from the UI.
         "ALTER TABLE action_items ADD COLUMN done BOOLEAN NOT NULL DEFAULT FALSE",
+        # meetings.fail_reason — exception text from the pipeline so the UI
+        # can surface why a meeting failed instead of a hardcoded placeholder.
+        "ALTER TABLE meetings ADD COLUMN fail_reason TEXT",
     ]
     for stmt in statements:
         try:
