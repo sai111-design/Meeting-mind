@@ -76,7 +76,14 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        # npm/cli#4828: a Windows-generated lockfile doesn't pin Linux Rollup
+        # native binaries, so `npm ci` fails the subsequent `vite build`.
+        # Removing the lockfile lets npm pick the right optional deps for
+        # the CI host. Reproducibility on CI is bounded by the
+        # package.json version pins, which is acceptable here.
+        run: |
+          rm -f package-lock.json
+          npm install --include=optional --no-audit --no-fund
 
       - name: Run tests
         run: npm test

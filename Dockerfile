@@ -8,12 +8,24 @@
 #                so a separate Postgres service is not required.
 
 # ---------- frontend build ----------
-FROM node:20-alpine AS frontend
+# node:20-slim (Debian/glibc) is more compatible than alpine for prebuilt
+# native binaries like esbuild/rollup. Avoids the musl-specific rollup
+# native-binary path entirely.
+FROM node:20-slim AS frontend
 
 WORKDIR /app
 
 COPY frontend/package*.json ./
-RUN npm ci --no-audit --no-fund
+
+# Workaround for npm bug #4828: lockfiles can have platform-specific gaps in
+# Rollup's optional native binaries (`@rollup/rollup-linux-x64-*`). When the
+# lockfile is generated on Windows but the build runs on Linux, `npm ci`
+# refuses to install the missing optional dep and Vite's build fails with
+# "Cannot find module @rollup/rollup-linux-x64-*". Removing the lockfile and
+# running `npm install` lets npm pick the right native binary for the
+# build platform.
+RUN rm -f package-lock.json \
+    && npm install --include=optional --no-audit --no-fund
 
 COPY frontend/ ./
 RUN npm run build

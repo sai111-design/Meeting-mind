@@ -313,6 +313,7 @@ The repo is now portfolio-ready: every layer (transcription, agents, REST, WebSo
 | 8 | `on_startup` changed from sync to async to access `asyncio.get_running_loop()` for event bus binding | Stage 6 | Resolved | Stage 6 — FastAPI supports both sync and async event handlers; no regressions |
 | 9 | `parse_json_response` returned the inner object instead of the outer array when input was `'Result: [{"a": 1}]'` because the `{`-pair was tried before the `[`-pair | Stage 4 (latent) | Resolved | Stage 8 — refactored to try BOTH bracket pairs, pick the candidate that starts earliest in the string; covered by `test_embedded_array_with_surrounding_prose` and `test_embedded_object_with_surrounding_prose` |
 | 10 | pytest could not import `backend.*` from tests because `tests/backend/__init__.py` made it a package without a project-level config setting `pythonpath` | Stage 8 | Resolved | Stage 8 — created `pyproject.toml` with `[tool.pytest.ini_options]` `pythonpath = ["."]` and `import-mode=importlib`; also hardened root `conftest.py` to eagerly import `backend.db.connection` so the failure is loud and early |
+| 11 | HF Spaces Docker build failed with `Cannot find module @rollup/rollup-linux-x64-musl` — npm bug #4828: `package-lock.json` generated on Windows pins `@rollup/rollup-win32-x64-msvc`, the Alpine container needs the linux-musl binary, and `npm ci` won't fetch optional deps that aren't already in the lockfile | Stage 8 (post-deploy) | Resolved | Stage 8 — switched both `frontend/Dockerfile` and the root `Dockerfile` from `node:20-alpine` to `node:20-slim` (Debian/glibc) and replaced `npm ci` with `rm -f package-lock.json && npm install --include=optional`. CI workflow updated for the same workaround. Verified locally: `npm run build` succeeds in 1.62s and all 16 frontend tests still pass after lockfile regeneration. |
 
 ## Assumptions Made
 
@@ -357,7 +358,7 @@ The repo is now portfolio-ready: every layer (transcription, agents, REST, WebSo
 | SQLite fallback runs RETURNING clauses (SQLite ≥3.35); production Python ships with 3.49+, so this is safe everywhere we deploy | 8 | Low |
 | Whisper model is pre-warmed into the Docker image at build time — adds ~140 MB to the image but eliminates first-request stall and HF Hub dependency at runtime | 8 | Low |
 | HF Spaces single-container image uses SQLite at `/data/meetingmind.db` for the demo deploy; multi-user production would need an external Postgres | 8 | Medium |
-| `npm ci` in CI requires a `package-lock.json` — generated when `npm install` runs locally; checked in for reproducibility | 8 | Low |
+| Frontend builds (Docker + CI) regenerate the lockfile and run `npm install --include=optional` instead of `npm ci` — avoids npm bug #4828 where lockfile-pinned Rollup native binaries are wrong for the build platform. Trade-off: build deps are not byte-for-byte deterministic, but the `package.json` version pins bound the variance to patch versions | 8 | Low |
 | Whisper model download is the slowest step of the Docker build (~2 min on first build); subsequent builds reuse the cached layer | 8 | Low |
 | `tests/backend/test_acceptance.py` has interleaved `import` statements between assertions; ruff E402 is intentionally ignored for that file only | 8 | Low |
 
