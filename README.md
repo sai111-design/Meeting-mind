@@ -22,14 +22,7 @@ license: mit
 
 ---
 
-## Why this exists — the 60 / 40 story
 
-MeetingMind is built deliberately around **60% AI engineering / 40% production software engineering**. Each half exists because portfolio reviewers split along that line too: the AI/ML reviewers want to see real model and agent work, while the software reviewers want to see a real application around it.
-
-- **The AI 60%.** Audio comes in raw, gets transcribed *on-device* by Whisper (faster-whisper, CTranslate2 int8 on CPU), then flows through a **five-agent AgentScope pipeline** — Summarizer, Decision Extractor, Action-Item Extractor, Question Spotter, and a **Reviewer agent** that re-grounds every extracted item against the transcript and prunes hallucinations.
-- **The software 40%.** That pipeline sits inside a properly-built application: FastAPI + WebSocket backend, raw-SQL PostgreSQL (no ORM — deliberately), a hand-written React SPA (no UI wrapper, no Streamlit), Docker Compose for local, Hugging Face Spaces for hosted, GitHub Actions for CI, and pytest + Vitest for tests.
-
-Both halves are documented and tested to the same standard.
 
 ---
 
