@@ -291,21 +291,24 @@ Key context engineering decisions:
 The current iteration of the UI ships an aurora-glow dashboard with a live waveform recorder, an animated 5-stage pipeline stepper, and per-category result panels (decisions, action items, questions, transcript).
 
 ### Meetings dashboard
-*Filter-pill status counts, accent-bar cards, and inline delete affordance per row.*
+*Filter-pill status counts, accent-bar cards with the inline delete affordance, and the completed `live-recording-…` row that came out of an end-to-end run.*
 
-![Meetings list](docs/screenshots/meetings-list.png)
+![Meetings list](screenshots/meetings-list.png)
 
 ### Meeting detail — completed brief
-*5-stage pipeline stepper, summary with topic chips, decisions, tickable action items, and open questions.*
+*5-stage pipeline stepper (all checks green), summary paragraph with topic chips, and the decisions / action-items / open-questions panels.*
 
-![Meeting detail](docs/screenshots/meeting-detail.png)
+![Meeting detail](screenshots/meeting-detail.png)
 
 ### Upload & live recording
-*Drag-and-drop dropzone alongside a MediaRecorder-driven live capture with FFT waveform.*
+*Drag-and-drop dropzone alongside a MediaRecorder-driven live capture — circular record button, idle waveform, and the upload queue beneath.*
 
-![Upload and record](docs/screenshots/upload-record.png)
+![Upload and record](screenshots/upload-record.png)
 
-> Drop your own PNGs (or animated GIFs/MP4s) into `docs/screenshots/` using the filenames above to replace these placeholders.
+### Empty state
+*"No meetings here" placeholder on a freshly-deployed Space — filter pills still render with zero counts.*
+
+![Empty dashboard](screenshots/empty-dashboard.png)
 
 ---
 
