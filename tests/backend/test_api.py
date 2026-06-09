@@ -74,9 +74,26 @@ class TestCreateMeeting:
     def test_unsupported_format_returns_400(self, client):
         response = client.post(
             "/api/meetings",
-            files={"file": ("video.mp4", b"\x00\x00\x00\x20ftyp", "video/mp4")},
+            files={"file": ("video.mov", b"\x00\x00\x00\x20ftyp", "video/quicktime")},
         )
         assert response.status_code == 400
+
+    def test_mp4_recording_accepted(self, client, sample_wav):
+        """Safari's MediaRecorder emits audio/mp4 — live recordings must upload."""
+        response = client.post(
+            "/api/meetings",
+            files={"file": ("live-recording-1.mp4", sample_wav, "audio/mp4")},
+        )
+        assert response.status_code == 201
+
+    def test_oversized_upload_returns_413(self, client, sample_wav, monkeypatch):
+        monkeypatch.setattr("backend.api.meetings.MAX_FILE_SIZE_MB", 0.000001)
+        response = client.post(
+            "/api/meetings",
+            files={"file": ("big.wav", sample_wav, "audio/wav")},
+        )
+        assert response.status_code == 413
+        assert "too large" in response.json()["detail"]
 
 
 # ---------------------------------------------------------------------------

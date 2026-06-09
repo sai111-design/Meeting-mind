@@ -14,7 +14,9 @@ WHISPER_MODEL: str = os.getenv("WHISPER_MODEL", "base")
 CORS_ORIGIN: str = os.getenv("CORS_ORIGIN", "http://localhost:5173")
 UPLOAD_DIR: str = os.getenv("UPLOAD_DIR", "./uploads")
 
-ALLOWED_EXTENSIONS: set[str] = {".wav", ".mp3", ".m4a", ".webm", ".ogg", ".flac"}
+# .mp4 included because Safari's MediaRecorder produces audio/mp4 (AAC) —
+# faster-whisper decodes it via PyAV the same as m4a.
+ALLOWED_EXTENSIONS: set[str] = {".wav", ".mp3", ".m4a", ".mp4", ".webm", ".ogg", ".flac"}
 MAX_FILE_SIZE_MB: int = 100
 
 upload_path = Path(UPLOAD_DIR)

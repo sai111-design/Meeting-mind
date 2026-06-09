@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import APIRouter, BackgroundTasks, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from backend.core.config import ALLOWED_EXTENSIONS, UPLOAD_DIR
+from backend.core.config import ALLOWED_EXTENSIONS, MAX_FILE_SIZE_MB, UPLOAD_DIR
 from backend.db.queries import (
     create_meeting,
     delete_meeting,
@@ -121,9 +121,16 @@ async def upload_meeting(
             detail=f"Invalid file type '{suffix}'. Accepted: {', '.join(sorted(ALLOWED_EXTENSIONS))}",
         )
 
+    content = await file.read()
+    if len(content) > MAX_FILE_SIZE_MB * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File is too large ({len(content) / 1024 / 1024:.1f} MB). "
+                   f"Maximum allowed size is {MAX_FILE_SIZE_MB} MB.",
+        )
+
     unique_name = f"{uuid.uuid4()}_{file.filename}"
     save_path = Path(UPLOAD_DIR) / unique_name
-    content = await file.read()
     save_path.write_bytes(content)
     log.info("Saved upload to %s (%d bytes)", save_path, len(content))
 

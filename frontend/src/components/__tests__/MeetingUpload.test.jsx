@@ -40,6 +40,11 @@ describe('MeetingUpload', () => {
 
   it('lists supported audio formats in the dropzone hint', () => {
     render(<MeetingUpload />);
-    expect(screen.getByText(/MP3.*WAV.*M4A/i)).toBeInTheDocument();
+    expect(screen.getByText(/MP3.*WAV.*M4A.*MP4/i)).toBeInTheDocument();
+  });
+
+  it('advertises the real 100 MB upload limit', () => {
+    render(<MeetingUpload />);
+    expect(screen.getByText(/MAX 100MB/i)).toBeInTheDocument();
   });
 });

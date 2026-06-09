@@ -23,6 +23,13 @@ The repo is now portfolio-ready: every layer (transcription, agents, REST, WebSo
 
 ## Changelog
 
+### Maintenance — Flag hunt + voice-notes refinement (2026-06-10)
+
+- ✅ Full-codebase audit (backend, frontend, agents, DB layer, CI): ruff clean, 42 agent tests + 17 frontend tests pass, Vite build OK, end-to-end SQLite smoke test of every REST route passes
+- ✅ FIXED Bug 12 — live recordings from Safari/iOS were always rejected: Safari's MediaRecorder emits `audio/mp4`, but `.mp4` was missing from `ALLOWED_EXTENSIONS` (backend) and `ACCEPTED_EXTS` + the file-input `accept` list (frontend). Added on both sides; faster-whisper decodes mp4/AAC via PyAV just like m4a. Covered by `test_mp4_recording_accepted`.
+- ✅ FIXED Bug 13 — the 100 MB upload limit (`MAX_FILE_SIZE_MB`) was never enforced, and the dropzone advertised "MAX 500MB". Server now returns 413 for oversized uploads (covered by `test_oversized_upload_returns_413`); the client rejects oversized files in the queue with an "Over 100 MB limit" note; hint corrected to 100MB.
+- ✅ Voice notes refinement — recordings are no longer auto-uploaded on stop. A review card now shows an inline audio player with duration + size, plus "Use recording" / "Discard" actions; starting a new take replaces an unsaved one; blob URLs are revoked on use/discard/unmount; zero-byte recordings surface a clear error instead of uploading silently. Pause/Stop buttons gained proper resume labels/tooltips.
+
 ### Stage 8 — Testing, Docker, Deployment, Documentation (2026-06-03)
 
 - ✅ Created `tests/backend/test_queries.py` — exercises every query function with the `clean_db` fixture (TRUNCATE CASCADE before/after each test): meeting create/read/list/update/delete, cascade delete to all 6 child tables, transcript and segments insert/order, summary topics round-trip, decisions/actions/questions bulk insert, `get_meeting_insights` composite read with and without insights
@@ -313,6 +320,8 @@ The repo is now portfolio-ready: every layer (transcription, agents, REST, WebSo
 | 8 | `on_startup` changed from sync to async to access `asyncio.get_running_loop()` for event bus binding | Stage 6 | Resolved | Stage 6 — FastAPI supports both sync and async event handlers; no regressions |
 | 9 | `parse_json_response` returned the inner object instead of the outer array when input was `'Result: [{"a": 1}]'` because the `{`-pair was tried before the `[`-pair | Stage 4 (latent) | Resolved | Stage 8 — refactored to try BOTH bracket pairs, pick the candidate that starts earliest in the string; covered by `test_embedded_array_with_surrounding_prose` and `test_embedded_object_with_surrounding_prose` |
 | 10 | pytest could not import `backend.*` from tests because `tests/backend/__init__.py` made it a package without a project-level config setting `pythonpath` | Stage 8 | Resolved | Stage 8 — created `pyproject.toml` with `[tool.pytest.ini_options]` `pythonpath = ["."]` and `import-mode=importlib`; also hardened root `conftest.py` to eagerly import `backend.db.connection` so the failure is loud and early |
+| 12 | Live recordings from Safari/iOS rejected — MediaRecorder emits audio/mp4 but .mp4 was not an allowed extension (backend + frontend) | Maintenance (2026-06-10) | Resolved | Added .mp4 to ALLOWED_EXTENSIONS / ACCEPTED_EXTS / input accept; regression test added |
+| 13 | MAX_FILE_SIZE_MB existed in config but was never enforced; dropzone claimed 500MB | Maintenance (2026-06-10) | Resolved | Server returns 413 over 100 MB; client-side queue guard + corrected hint |
 | 11 | HF Spaces Docker build failed with `Cannot find module @rollup/rollup-linux-x64-musl` — npm bug #4828: `package-lock.json` generated on Windows pins `@rollup/rollup-win32-x64-msvc`, the Alpine container needs the linux-musl binary, and `npm ci` won't fetch optional deps that aren't already in the lockfile | Stage 8 (post-deploy) | Resolved | Stage 8 — switched both `frontend/Dockerfile` and the root `Dockerfile` from `node:20-alpine` to `node:20-slim` (Debian/glibc) and replaced `npm ci` with `rm -f package-lock.json && npm install --include=optional`. CI workflow updated for the same workaround. Verified locally: `npm run build` succeeds in 1.62s and all 16 frontend tests still pass after lockfile regeneration. |
 
 ## Assumptions Made

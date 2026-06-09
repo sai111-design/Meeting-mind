@@ -8,7 +8,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { uploadMeeting } from '../api';
 import Icons from '../lib/icons';
 
-const ACCEPTED_EXTS = new Set(['wav', 'mp3', 'm4a', 'webm', 'ogg', 'flac']);
+const ACCEPTED_EXTS = new Set(['wav', 'mp3', 'm4a', 'mp4', 'webm', 'ogg', 'flac']);
+const MAX_FILE_SIZE_MB = 100;
 const BAR_COUNT = 40;
 
 function formatBytes(bytes) {
@@ -88,8 +89,11 @@ function Recorder({ onCapture }) {
   const [bars, setBars] = useState([]);
   const [errorMsg, setErrorMsg] = useState(null);
   const [showOpenInTab, setShowOpenInTab] = useState(false);
+  /* Captured-but-not-uploaded recording: { file, url, secs } */
+  const [preview, setPreview] = useState(null);
 
   const mediaRecorderRef = useRef(null);
+  const secsRef = useRef(0); // mirror of `secs` readable inside onstop closure
   const recordedChunksRef = useRef([]);
   const streamRef = useRef(null);
   const audioCtxRef = useRef(null);
@@ -136,10 +140,32 @@ function Recorder({ onCapture }) {
     setBars([]);
   }, [stopTimer, stopVisualizer]);
 
+  const discardPreview = useCallback(() => {
+    setPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+    setSecs(0);
+    secsRef.current = 0;
+  }, []);
+
+  const usePreview = useCallback(() => {
+    setPreview((prev) => {
+      if (prev) {
+        onCapture(prev.file);
+        URL.revokeObjectURL(prev.url);
+      }
+      return null;
+    });
+    setSecs(0);
+    secsRef.current = 0;
+  }, [onCapture]);
+
   const start = useCallback(async () => {
     if (state !== 'idle') return;
     setErrorMsg(null);
     setShowOpenInTab(false);
+    discardPreview(); // re-recording replaces an unsaved take
 
     /* Pre-flight checks that often fail silently otherwise. */
     if (!navigator?.mediaDevices?.getUserMedia) {
@@ -191,10 +217,19 @@ function Recorder({ onCapture }) {
       };
       mr.onstop = () => {
         const blob = new Blob(recordedChunksRef.current, { type: format.mime });
+        cleanup();
+        if (blob.size === 0) {
+          setErrorMsg('Nothing was recorded — check your microphone and try again.');
+          return;
+        }
         const fileName = `live-recording-${Date.now()}.${format.ext}`;
         const file = new File([blob], fileName, { type: format.mime });
-        cleanup();
-        onCapture(file);
+        /* Don't upload straight away — let the user listen first. */
+        setPreview({
+          file,
+          url: URL.createObjectURL(blob),
+          secs: secsRef.current,
+        });
       };
       mr.onerror = (e) => {
         console.error('MediaRecorder error:', e.error || e);
@@ -206,7 +241,13 @@ function Recorder({ onCapture }) {
       mediaRecorderRef.current = mr;
       setState('recording');
       setSecs(0);
-      timerRef.current = setInterval(() => setSecs((s) => s + 1), 1000);
+      secsRef.current = 0;
+      timerRef.current = setInterval(() => {
+        setSecs((s) => {
+          secsRef.current = s + 1;
+          return s + 1;
+        });
+      }, 1000);
       drawWaveform();
     } catch (err) {
       console.error('Failed to start MediaRecorder:', err);
@@ -214,7 +255,7 @@ function Recorder({ onCapture }) {
       cleanup();
       setState('idle');
     }
-  }, [state, cleanup, drawWaveform, onCapture]);
+  }, [state, cleanup, drawWaveform, discardPreview]);
 
   const togglePause = useCallback(() => {
     const mr = mediaRecorderRef.current;
@@ -226,7 +267,12 @@ function Recorder({ onCapture }) {
       setState('paused');
     } else if (state === 'paused') {
       mr.resume();
-      timerRef.current = setInterval(() => setSecs((s) => s + 1), 1000);
+      timerRef.current = setInterval(() => {
+        setSecs((s) => {
+          secsRef.current = s + 1;
+          return s + 1;
+        });
+      }, 1000);
       drawWaveform();
       setState('recording');
     }
@@ -244,36 +290,77 @@ function Recorder({ onCapture }) {
     setState('idle');
   }, [state, stopTimer, stopVisualizer]);
 
-  useEffect(() => () => cleanup(), [cleanup]);
+  useEffect(() => () => {
+    cleanup();
+    /* Free the preview blob URL if the user navigates away mid-review. */
+    setPreview((prev) => {
+      if (prev) URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  }, [cleanup]);
 
   const active = state === 'recording';
   const label =
+    preview ? 'Review recording' :
     state === 'idle' ? 'Start recording' :
     state === 'recording' ? 'Recording…' : 'Paused';
 
   return (
     <div className="recorder">
       <p className="recorder-label">{label}</p>
+      {preview ? (
+        <div className="rec-preview">
+          <audio
+            className="rec-preview-audio"
+            src={preview.url}
+            controls
+            preload="metadata"
+          />
+          <p className="rec-preview-meta">
+            {formatSeconds(preview.secs)} · {formatBytes(preview.file.size)}
+          </p>
+          <div className="rec-preview-actions">
+            <button
+              type="button"
+              className="rec-preview-btn primary"
+              onClick={usePreview}
+            >
+              <Icons.UploadCloud size={14} /> Use recording
+            </button>
+            <button
+              type="button"
+              className="rec-preview-btn"
+              onClick={discardPreview}
+            >
+              <Icons.Trash size={14} /> Discard
+            </button>
+          </div>
+          <p className="rec-preview-hint">Recording again replaces this take.</p>
+        </div>
+      ) : null}
       <button
         type="button"
-        className={'rec-btn' + (active ? ' recording' : '')}
+        className={'rec-btn' + (active ? ' recording' : '') + (preview ? ' compact' : '')}
         onClick={start}
         disabled={state !== 'idle'}
         aria-label="Start recording"
       >
         <Icons.Mic size={22} />
       </button>
-      <Waveform active={active} bars={bars} />
-      <div className={'rec-timer' + (state === 'idle' ? ' idle' : '')}>
-        {formatSeconds(secs)}
-      </div>
+      {!preview ? <Waveform active={active} bars={bars} /> : null}
+      {!preview ? (
+        <div className={'rec-timer' + (state === 'idle' ? ' idle' : '')}>
+          {formatSeconds(secs)}
+        </div>
+      ) : null}
       <div className="rec-controls">
         <button
           type="button"
           className="rec-ctrl"
           onClick={togglePause}
           disabled={state === 'idle'}
-          aria-label="Pause"
+          aria-label={state === 'paused' ? 'Resume' : 'Pause'}
+          title={state === 'paused' ? 'Resume' : 'Pause'}
         >
           {state === 'paused' ? <Icons.Mic size={16} /> : <Icons.Pause size={16} />}
         </button>
@@ -283,6 +370,7 @@ function Recorder({ onCapture }) {
           onClick={stop}
           disabled={state === 'idle'}
           aria-label="Stop"
+          title="Stop"
         >
           <Icons.Stop size={16} />
         </button>
@@ -350,7 +438,7 @@ function Dropzone({ onFiles }) {
       <input
         ref={inputRef}
         type="file"
-        accept="audio/*,.wav,.mp3,.m4a,.webm,.ogg,.flac"
+        accept="audio/*,.wav,.mp3,.m4a,.mp4,.webm,.ogg,.flac"
         multiple
         hidden
         onChange={(e) => {
@@ -360,7 +448,7 @@ function Dropzone({ onFiles }) {
       />
       <span className="dropzone-icon"><Icons.UploadCloud size={28} /></span>
       <p className="dropzone-title"><b>Drop audio file</b> or click to browse</p>
-      <p className="dropzone-hint">MP3 · WAV · M4A · WEBM — MAX 500MB</p>
+      <p className="dropzone-hint">MP3 · WAV · M4A · MP4 · WEBM — MAX 100MB</p>
     </div>
   );
 }
@@ -372,7 +460,7 @@ function QueueRow({ row, index }) {
   const pctLabel =
     row.state === 'queued' ? 'Queued' :
     row.state === 'done' ? 'Done' :
-    row.state === 'error' ? 'Error' :
+    row.state === 'error' ? (row.note || 'Error') :
     `${row.progress}%`;
   return (
     <div className="queue-row" style={{ animationDelay: `${index * 50}ms` }}>
@@ -429,15 +517,21 @@ export default function MeetingUpload({ onUploadComplete }) {
   }, [onUploadComplete, updateRow]);
 
   const enqueue = useCallback((files) => {
-    const rows = files.map((file) => ({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      name: file.name,
-      size: formatBytes(file.size),
-      progress: 6,
-      state: 'uploading',
-    }));
+    const rows = files.map((file) => {
+      const tooBig = file.size > MAX_FILE_SIZE_MB * 1024 * 1024;
+      return {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: file.name,
+        size: formatBytes(file.size),
+        progress: tooBig ? 100 : 6,
+        state: tooBig ? 'error' : 'uploading',
+        note: tooBig ? `Over ${MAX_FILE_SIZE_MB} MB limit` : null,
+      };
+    });
     setQueue((prev) => [...rows, ...prev]);
-    rows.forEach((row, i) => runUpload(files[i], row.id));
+    rows.forEach((row, i) => {
+      if (row.state === 'uploading') runUpload(files[i], row.id);
+    });
   }, [runUpload]);
 
   const handleDroppedFiles = useCallback((files) => {
