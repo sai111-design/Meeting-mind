@@ -2,9 +2,17 @@
 __pycache__/
 node_modules/
 uploads/
+data/
+*.db
 .qdrant_storage/
 *.pyc
 dist/
 .venv/
 *.egg-info/
 .pytest_cache/
+
+# Local audit reports (vibe-code-auditor)
+.vibe-audits/
+
+# Third-party telemetry/upload script — not part of MeetingMind, never publish.
+paxel.sh

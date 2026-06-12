@@ -6,10 +6,12 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.agents.action_extractor import run_action_extractor
+from backend.agents.basic_extractor import run_basic_pipeline
 from backend.agents.decision_extractor import run_decision_extractor
 from backend.agents.question_spotter import run_question_spotter
 from backend.agents.reviewer import run_reviewer
 from backend.agents.summarizer import run_summarizer
+from backend.core.config import has_llm_keys
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +61,21 @@ def run_extraction_pipeline(
             MAX_TRANSCRIPT_CHARS,
         )
         transcript = transcript[:MAX_TRANSCRIPT_CHARS]
+
+    # --- No-AI fallback: rule-based extraction when no LLM key is configured ---
+    # The app advertises that it works out of the box without any API keys;
+    # this is what makes that promise true (instead of the agents all failing
+    # and returning empty insights).
+    if not has_llm_keys():
+        log.info("No LLM API keys configured — running BASIC (no-AI) extraction")
+        if on_status:
+            on_status("extracting")
+        if on_event:
+            on_event({
+                "stage": "extracting", "status": "running",
+                "detail": "Running basic extraction (no AI keys configured)...",
+            })
+        return run_basic_pipeline(transcript)
 
     # --- Phase 1: Extraction ---
     if on_status:

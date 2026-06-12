@@ -19,6 +19,10 @@ _TEST_DATABASE_URL = os.getenv(
 )
 os.environ["DATABASE_URL"] = _TEST_DATABASE_URL
 
+# Never seed the demo meeting during tests — the empty-DB assertions depend on
+# a truly empty database. (Startup seeding is opt-out via SEED_DEMO=0.)
+os.environ["SEED_DEMO"] = "0"
+
 import backend.db.connection as _conn_mod  # noqa: E402
 
 # ---------------------------------------------------------------------------
